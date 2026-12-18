@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Register</title>
+  <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="/">Shop</a>
+    <nav>
+      <a href="/">Products</a>
+      <a href="/cart.html" data-auth hidden>Cart</a>
+      <a href="/orders.html" data-auth hidden>Orders</a>
+      <a href="/admin.html" data-admin hidden>Admin</a>
+      <span class="muted" data-user></span>
+      <a href="/login.html" data-guest>Log in</a>
+      <a href="/register.html" data-guest>Register</a>
+      <button class="link" type="button" data-logout data-auth hidden>Log out</button>
+    </nav>
+  </header>
+  <main>
+    <h1>Register</h1>
+    <p id="message" class="message" hidden></p>
+    <form id="form" class="stack panel">
+      <label>
+        Email
+        <input name="email" type="email" autocomplete="email" required>
+      </label>
+      <label>
+        Username
+        <input name="userName" autocomplete="username" required maxlength="50">
+      </label>
+      <label>
+        Password
+        <input name="password" type="password" autocomplete="new-password" required minlength="6">
+      </label>
+      <p class="muted">At least 6 characters, with an uppercase letter, a lowercase letter, and a number.</p>
+      <button type="submit">Create account</button>
+    </form>
+    <p class="muted">Already registered? <a href="/login.html">Log in</a></p>
+  </main>
+  <script src="/js/site.js"></script>
+  <script>
+    const message = document.querySelector("#message");
+    document.querySelector("#form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      try {
+        await api("/api/auth/register", {
+          method: "POST",
+          body: {
+            email: form.get("email"),
+            userName: form.get("userName"),
+            password: form.get("password")
+          }
+        });
+        location.href = "/login.html?created=1";
+      } catch (error) {
+        showMessage(message, error.message, true);
+      }
+    });
+  </script>
+</body>
+</html>

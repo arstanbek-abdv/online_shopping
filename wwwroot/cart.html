@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cart</title>
+  <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="/">Shop</a>
+    <nav>
+      <a href="/">Products</a>
+      <a href="/cart.html" data-auth hidden>Cart</a>
+      <a href="/orders.html" data-auth hidden>Orders</a>
+      <a href="/admin.html" data-admin hidden>Admin</a>
+      <span class="muted" data-user></span>
+      <a href="/login.html" data-guest>Log in</a>
+      <a href="/register.html" data-guest>Register</a>
+      <button class="link" type="button" data-logout data-auth hidden>Log out</button>
+    </nav>
+  </header>
+  <main>
+    <h1>Your cart</h1>
+    <p class="intro">The total uses today’s prices. An order keeps those prices even if they change later.</p>
+    <p id="message" class="message" hidden></p>
+    <div id="cart"></div>
+  </main>
+  <script src="/js/site.js"></script>
+  <script>
+    const message = document.querySelector("#message");
+    const cartEl = document.querySelector("#cart");
+
+    async function load() {
+      if (!currentUser()) {
+        cartEl.replaceChildren(el("p", null, "Log in to view your cart."));
+        return;
+      }
+      try {
+        render(await api("/api/cart"));
+      } catch (error) {
+        showMessage(message, error.message, true);
+      }
+    }
+
+    function render(cart) {
+      cartEl.replaceChildren();
+      if (!cart.items.length) {
+        cartEl.append(el("p", "muted", "Your cart is empty."));
+        return;
+      }
+
+      const list = el("div", "list");
+      for (const item of cart.items) {
+        const card = el("article", "card");
+        const row = el("div", "row");
+        const info = el("div");
+        info.append(el("h2", null, item.productName), el("p", "muted", `${money(item.unitPrice)} each · ${item.stockQuantity} in stock`));
+        if (item.quantity > item.stockQuantity) {
+          info.append(el("p", "warn", `Only ${item.stockQuantity} left. Lower the quantity before checkout.`));
+        }
+        row.append(info, el("p", "price", money(item.lineTotal)));
+
+        const form = el("form", "actions");
+        const quantity = document.createElement("input");
+        quantity.className = "qty";
+        quantity.type = "number";
+        quantity.min = "1";
+        quantity.value = String(item.quantity);
+        quantity.setAttribute("aria-label", `Quantity for ${item.productName}`);
+        const update = el("button", null, "Update");
+        update.type = "submit";
+        const remove = el("button", "secondary", "Remove");
+        remove.type = "button";
+        form.append(quantity, update, remove);
+        form.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          try {
+            render(await api(`/api/cart/items/${item.id}`, {
+              method: "PUT",
+              body: { quantity: Number(quantity.value) }
+            }));
+            showMessage(message, "Quantity updated.", false);
+          } catch (error) {
+            showMessage(message, error.message, true);
+          }
+        });
+        remove.addEventListener("click", async () => {
+          try {
+            render(await api(`/api/cart/items/${item.id}`, { method: "DELETE" }));
+            showMessage(message, "Item removed.", false);
+          } catch (error) {
+            showMessage(message, error.message, true);
+          }
+        });
+        card.append(row, form);
+        list.append(card);
+      }
+
+      const blocked = cart.items.some((item) => item.quantity > item.stockQuantity);
+      const checkout = el("button", null, blocked ? "Fix quantities first" : "Place order");
+      checkout.type = "button";
+      checkout.disabled = blocked;
+      checkout.addEventListener("click", async () => {
+        checkout.disabled = true;
+        try {
+          await api("/api/orders", { method: "POST" });
+          sessionStorage.setItem("flash", "Order placed.");
+          location.href = "/orders.html";
+        } catch (error) {
+          checkout.disabled = false;
+          showMessage(message, error.message, true);
+        }
+      });
+
+      cartEl.append(list, el("p", "total", `Total ${money(cart.totalAmount)}`), checkout);
+    }
+
+    load();
+  </script>
+</body>
+</html>

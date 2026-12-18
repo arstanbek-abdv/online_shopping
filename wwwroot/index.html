@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Products</title>
+  <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="/">Shop</a>
+    <nav>
+      <a href="/">Products</a>
+      <a href="/cart.html" data-auth hidden>Cart</a>
+      <a href="/orders.html" data-auth hidden>Orders</a>
+      <a href="/admin.html" data-admin hidden>Admin</a>
+      <span class="muted" data-user></span>
+      <a href="/login.html" data-guest>Log in</a>
+      <a href="/register.html" data-guest>Register</a>
+      <button class="link" type="button" data-logout data-auth hidden>Log out</button>
+    </nav>
+  </header>
+  <main>
+    <h1>The shop</h1>
+    <p class="intro">Browse what is in stock. Prices in the cart follow the current product price until you place the order.</p>
+    <p id="message" class="message" hidden></p>
+    <label class="filter">
+      Category
+      <select id="category">
+        <option value="">All</option>
+      </select>
+    </label>
+    <div id="products" class="catalog"></div>
+  </main>
+  <script src="/js/site.js"></script>
+  <script>
+    const message = document.querySelector("#message");
+    const categorySelect = document.querySelector("#category");
+    const productsEl = document.querySelector("#products");
+    let products = [];
+
+    categorySelect.addEventListener("change", renderProducts);
+
+    async function load() {
+      try {
+        const [categories, loadedProducts] = await Promise.all([
+          api("/api/categories"),
+          api("/api/products")
+        ]);
+        products = loadedProducts;
+        for (const category of categories) {
+          const option = el("option", null, category.name);
+          option.value = String(category.id);
+          categorySelect.append(option);
+        }
+        renderProducts();
+      } catch (error) {
+        showMessage(message, error.message, true);
+      }
+    }
+
+    function renderProducts() {
+      const categoryId = categorySelect.value;
+      const visible = products.filter((product) => !categoryId || String(product.categoryId) === categoryId);
+      productsEl.replaceChildren();
+      if (visible.length === 0) {
+        productsEl.append(el("p", "muted", "No products to show."));
+        return;
+      }
+
+      for (const product of visible) {
+        const card = el("article", "product-card");
+        const media = el("div", "media");
+        if (product.imageUrl) {
+          const image = document.createElement("img");
+          image.src = product.imageUrl;
+          image.alt = "";
+          media.append(image);
+        } else {
+          media.append(el("span", null, "No picture"));
+        }
+        const body = el("div", "product-body");
+        body.append(
+          el("p", "muted", product.categoryName),
+          el("h2", null, product.name),
+          el("p", null, product.description),
+          el("p", "price", money(product.price)),
+          el("p", "muted", product.stockQuantity > 0 ? `${product.stockQuantity} in stock` : "Out of stock")
+        );
+        const form = el("form", "actions");
+        const quantity = document.createElement("input");
+        quantity.className = "qty";
+        quantity.type = "number";
+        quantity.min = "1";
+        quantity.max = String(Math.max(product.stockQuantity, 1));
+        quantity.value = "1";
+        quantity.setAttribute("aria-label", `Quantity for ${product.name}`);
+        const button = el("button", null, product.stockQuantity > 0 ? "Add to cart" : "Out of stock");
+        button.type = "submit";
+        button.disabled = product.stockQuantity < 1;
+        form.append(quantity, button);
+        form.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          if (!currentUser()) {
+            location.href = "/login.html";
+            return;
+          }
+          try {
+            await api("/api/cart/items", {
+              method: "POST",
+              body: { productId: product.id, quantity: Number(quantity.value) }
+            });
+            products = await api("/api/products");
+            renderProducts();
+            showMessage(message, `${product.name} added to cart.`, false);
+          } catch (error) {
+            showMessage(message, error.message, true);
+          }
+        });
+        body.append(form);
+        card.append(media, body);
+        productsEl.append(card);
+      }
+    }
+
+    load();
+  </script>
+</body>
+</html>

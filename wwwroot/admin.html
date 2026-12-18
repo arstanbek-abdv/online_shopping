@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin</title>
+  <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="/">Shop</a>
+    <nav>
+      <a href="/">Products</a>
+      <a href="/cart.html" data-auth hidden>Cart</a>
+      <a href="/orders.html" data-auth hidden>Orders</a>
+      <a href="/admin.html" data-admin hidden>Admin</a>
+      <span class="muted" data-user></span>
+      <a href="/login.html" data-guest>Log in</a>
+      <a href="/register.html" data-guest>Register</a>
+      <button class="link" type="button" data-logout data-auth hidden>Log out</button>
+    </nav>
+  </header>
+  <main>
+    <h1>Admin panel</h1>
+    <p id="message" class="message" hidden></p>
+    <div id="content" hidden>
+      <section>
+        <h2>Categories</h2>
+        <p class="muted">Edit loads the category into the form. Delete removes it. If a product from this category was ordered, move that product to another category first.</p>
+        <form id="category-form" class="stack panel">
+          <h3 id="category-form-title">New category</h3>
+          <input type="hidden" name="id">
+          <label>
+            Name
+            <input name="name" required maxlength="200">
+          </label>
+          <label>
+            Description
+            <input name="description" maxlength="1000">
+          </label>
+          <div class="actions">
+            <button type="submit" id="category-submit">Save category</button>
+            <button class="secondary" type="button" id="category-cancel" hidden>Cancel</button>
+          </div>
+        </form>
+        <div id="categories" class="list"></div>
+      </section>
+
+      <section class="section">
+        <h2>Products</h2>
+        <p class="muted">Add a product to put it in the shop. Deleting a product that was already ordered hides it and removes it from carts. Past orders keep the name and the price from checkout.</p>
+        <form id="product-form" class="stack panel">
+          <input type="hidden" name="id">
+          <label>
+            Name
+            <input name="name" required maxlength="200">
+          </label>
+          <label>
+            Description
+            <textarea name="description" rows="3" required></textarea>
+          </label>
+          <label>
+            Price
+            <input name="price" type="number" min="0" step="0.01" required>
+          </label>
+          <label>
+            Stock
+            <input name="stockQuantity" type="number" min="0" step="1" required>
+          </label>
+          <img id="product-preview" class="product-image" alt="" hidden>
+          <label>
+            Picture
+            <input name="picture" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+          </label>
+          <button class="secondary" type="button" id="product-clear-image" hidden>Remove picture</button>
+          <label>
+            Category
+            <select name="categoryId" required></select>
+          </label>
+          <div class="actions">
+            <button type="submit">Save product</button>
+            <button class="secondary" type="button" id="product-cancel" hidden>Cancel</button>
+          </div>
+        </form>
+        <div id="products" class="list"></div>
+      </section>
+
+      <section class="section">
+        <h2>Orders</h2>
+        <div id="orders" class="list"></div>
+      </section>
+    </div>
+  </main>
+  <script src="/js/site.js"></script>
+  <script>
+    const message = document.querySelector("#message");
+    const content = document.querySelector("#content");
+    const categoryForm = document.querySelector("#category-form");
+    const productForm = document.querySelector("#product-form");
+    const categoriesEl = document.querySelector("#categories");
+    const productsEl = document.querySelector("#products");
+    const ordersEl = document.querySelector("#orders");
+    const statuses = ["Pending", "Shipped", "Delivered", "Cancelled"];
+    let categories = [];
+
+    function formObject(form) {
+      return Object.fromEntries(new FormData(form).entries());
+    }
+
+    function resetCategoryForm() {
+      categoryForm.reset();
+      categoryForm.elements.id.value = "";
+      document.querySelector("#category-form-title").textContent = "New category";
+      document.querySelector("#category-submit").textContent = "Save category";
+      document.querySelector("#category-cancel").hidden = true;
+    }
+
+    let currentImageUrl = "";
+
+    function showProductImage() {
+      const preview = document.querySelector("#product-preview");
+      const file = productForm.elements.picture.files[0];
+      if (file) {
+        preview.src = URL.createObjectURL(file);
+        preview.hidden = false;
+      } else if (currentImageUrl) {
+        preview.src = currentImageUrl;
+        preview.hidden = false;
+      } else {
+        preview.hidden = true;
+        preview.removeAttribute("src");
+      }
+      document.querySelector("#product-clear-image").hidden = !currentImageUrl;
+    }
+
+    function resetProductForm() {
+      productForm.reset();
+      productForm.elements.id.value = "";
+      currentImageUrl = "";
+      showProductImage();
+      document.querySelector("#product-cancel").hidden = true;
+    }
+
+    function fillCategorySelect() {
+      const select = productForm.elements.categoryId;
+      const current = select.value;
+      select.replaceChildren();
+      for (const category of categories) {
+        const option = el("option", null, category.name);
+        option.value = String(category.id);
+        select.append(option);
+      }
+      if (current) {
+        select.value = current;
+      }
+    }
+
+    function renderCategories() {
+      categoriesEl.replaceChildren();
+      if (categories.length === 0) {
+        categoriesEl.append(el("p", "muted", "No categories yet."));
+        return;
+      }
+      for (const category of categories) {
+        const card = el("article", "card");
+        card.append(el("h2", null, category.name));
+        if (category.description) {
+          card.append(el("p", "muted", category.description));
+        }
+        const actions = el("div", "actions");
+        const edit = el("button", "secondary", "Edit");
+        edit.type = "button";
+        const remove = el("button", "secondary", "Delete");
+        remove.type = "button";
+        edit.addEventListener("click", () => {
+          categoryForm.elements.id.value = category.id;
+          categoryForm.elements.name.value = category.name;
+          categoryForm.elements.description.value = category.description || "";
+          document.querySelector("#category-form-title").textContent = "Edit category";
+          document.querySelector("#category-submit").textContent = "Save changes";
+          document.querySelector("#category-cancel").hidden = false;
+          categoryForm.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+        remove.addEventListener("click", async () => {
+          if (!confirm(`Delete ${category.name}?`)) {
+            return;
+          }
+          try {
+            const result = await api(`/api/categories/${category.id}`, { method: "DELETE" });
+            if (categoryForm.elements.id.value === String(category.id)) {
+              resetCategoryForm();
+            }
+            showMessage(message, result?.message || "Category deleted.", false);
+            await load();
+          } catch (error) {
+            showMessage(message, error.message, true);
+          }
+        });
+        actions.append(edit, remove);
+        card.append(actions);
+        categoriesEl.append(card);
+      }
+    }
+
+    function renderProducts(products) {
+      productsEl.replaceChildren();
+      if (products.length === 0) {
+        productsEl.append(el("p", "muted", "No products yet."));
+        return;
+      }
+      for (const product of products) {
+        const card = el("article", "card");
+        const row = el("div", "row");
+        const info = el("div");
+        if (product.imageUrl) {
+          const image = document.createElement("img");
+          image.className = "product-image";
+          image.src = product.imageUrl;
+          image.alt = "";
+          info.append(image);
+        }
+        info.append(
+          el("h2", null, product.name),
+          el("p", "muted", `${product.categoryName} · stock ${product.stockQuantity}`)
+        );
+        if (!product.isListed) {
+          info.append(el("span", "badge hidden-item", "Hidden"));
+        }
+        row.append(info, el("p", "price", money(product.price)));
+        const actions = el("div", "actions");
+        const edit = el("button", "secondary", "Edit");
+        edit.type = "button";
+        const remove = el("button", "secondary", "Delete");
+        remove.type = "button";
+        edit.addEventListener("click", () => {
+          productForm.elements.id.value = product.id;
+          productForm.elements.name.value = product.name;
+          productForm.elements.description.value = product.description;
+          productForm.elements.price.value = product.price;
+          productForm.elements.stockQuantity.value = product.stockQuantity;
+          productForm.elements.picture.value = "";
+          productForm.elements.categoryId.value = String(product.categoryId);
+          currentImageUrl = product.imageUrl || "";
+          showProductImage();
+          document.querySelector("#product-cancel").hidden = false;
+        });
+        remove.addEventListener("click", async () => {
+          if (!confirm(`Delete ${product.name}?`)) {
+            return;
+          }
+          try {
+            const result = await api(`/api/products/${product.id}`, { method: "DELETE" });
+            showMessage(message, result?.message || "Product deleted.", false);
+            await load();
+          } catch (error) {
+            showMessage(message, error.message, true);
+          }
+        });
+        actions.append(edit, remove);
+        if (!product.isListed) {
+          const relist = el("button", null, "Put back in shop");
+          relist.type = "button";
+          relist.addEventListener("click", async () => {
+            try {
+              await api(`/api/products/${product.id}/relist`, { method: "POST" });
+              showMessage(message, `${product.name} is back in the shop.`, false);
+              await load();
+            } catch (error) {
+              showMessage(message, error.message, true);
+            }
+          });
+          actions.append(relist);
+        }
+        card.append(row, actions);
+        productsEl.append(card);
+      }
+    }
+
+    function renderOrders(orders) {
+      ordersEl.replaceChildren();
+      if (orders.length === 0) {
+        ordersEl.append(el("p", "muted", "No orders yet."));
+        return;
+      }
+      for (const order of orders) {
+        const card = el("article", "card");
+        card.append(
+          el("h2", null, `Order ${order.id}`),
+          el("p", "muted", `${order.userEmail || "Customer"} · ${new Date(order.createdAt).toLocaleString()}`),
+          el("p", "price", money(order.totalAmount))
+        );
+        const items = el("ul");
+        for (const item of order.items) {
+          items.append(el("li", null, `${item.productName} × ${item.quantity} at ${money(item.unitPrice)}`));
+        }
+        const form = el("form", "actions");
+        card.append(el("span", `badge ${order.status.toLowerCase()}`, order.status));
+        const select = document.createElement("select");
+        select.setAttribute("aria-label", `Status for order ${order.id}`);
+        for (const status of statuses) {
+          const option = el("option", null, status);
+          option.value = status;
+          option.selected = status === order.status;
+          select.append(option);
+        }
+        const save = el("button", null, "Update status");
+        save.type = "submit";
+        form.append(select, save);
+        form.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          try {
+            await api(`/api/orders/${order.id}/status`, {
+              method: "PUT",
+              body: { status: select.value }
+            });
+            showMessage(message, `Order ${order.id} marked ${select.value}.`, false);
+            await load();
+          } catch (error) {
+            showMessage(message, error.message, true);
+          }
+        });
+        card.append(items, form);
+        ordersEl.append(card);
+      }
+    }
+
+    categoryForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const data = formObject(categoryForm);
+      const body = { name: data.name, description: data.description || null };
+      try {
+        if (data.id) {
+          await api(`/api/categories/${data.id}`, { method: "PUT", body });
+        } else {
+          await api("/api/categories", { method: "POST", body });
+        }
+        resetCategoryForm();
+        showMessage(message, "Category saved.", false);
+        await load();
+      } catch (error) {
+        showMessage(message, error.message, true);
+      }
+    });
+
+    productForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const data = formObject(productForm);
+      const body = {
+        name: data.name,
+        description: data.description,
+        price: Number(data.price),
+        stockQuantity: Number(data.stockQuantity),
+        categoryId: Number(data.categoryId)
+      };
+      const picture = productForm.elements.picture.files[0];
+      try {
+        const saved = data.id
+          ? await api(`/api/products/${data.id}`, { method: "PUT", body })
+          : await api("/api/products", { method: "POST", body });
+        if (picture) {
+          const formData = new FormData();
+          formData.append("file", picture);
+          await apiForm(`/api/products/${saved.id}/image`, formData);
+        }
+        resetProductForm();
+        showMessage(message, "Product saved.", false);
+        await load();
+      } catch (error) {
+        showMessage(message, error.message, true);
+      }
+    });
+
+    document.querySelector("#category-cancel").addEventListener("click", resetCategoryForm);
+    document.querySelector("#product-cancel").addEventListener("click", resetProductForm);
+    productForm.elements.picture.addEventListener("change", showProductImage);
+    document.querySelector("#product-clear-image").addEventListener("click", async () => {
+      const id = productForm.elements.id.value;
+      if (!id) {
+        return;
+      }
+      try {
+        await api(`/api/products/${id}/image`, { method: "DELETE" });
+        currentImageUrl = "";
+        productForm.elements.picture.value = "";
+        showProductImage();
+        showMessage(message, "Picture removed.", false);
+        await load();
+      } catch (error) {
+        showMessage(message, error.message, true);
+      }
+    });
+
+    async function load() {
+      const [loadedCategories, products, orders] = await Promise.all([
+        api("/api/categories"),
+        api("/api/products?includeHidden=true"),
+        api("/api/orders/admin")
+      ]);
+      categories = loadedCategories;
+      fillCategorySelect();
+      renderCategories();
+      renderProducts(products);
+      renderOrders(orders);
+    }
+
+    if (!currentUser()?.roles?.includes("Admin")) {
+      showMessage(message, "Log in as an admin to manage the store.", true);
+    } else {
+      content.hidden = false;
+      load().catch((error) => showMessage(message, error.message, true));
+    }
+  </script>
+</body>
+</html>

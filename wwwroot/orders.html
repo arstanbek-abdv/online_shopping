@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orders</title>
+  <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="/">Shop</a>
+    <nav>
+      <a href="/">Products</a>
+      <a href="/cart.html" data-auth hidden>Cart</a>
+      <a href="/orders.html" data-auth hidden>Orders</a>
+      <a href="/admin.html" data-admin hidden>Admin</a>
+      <span class="muted" data-user></span>
+      <a href="/login.html" data-guest>Log in</a>
+      <a href="/register.html" data-guest>Register</a>
+      <button class="link" type="button" data-logout data-auth hidden>Log out</button>
+    </nav>
+  </header>
+  <main>
+    <h1>Your orders</h1>
+    <p class="intro">Each line keeps the price from the moment you checked out.</p>
+    <p id="message" class="message" hidden></p>
+    <div id="orders" class="list"></div>
+  </main>
+  <script src="/js/site.js"></script>
+  <script>
+    const message = document.querySelector("#message");
+    const ordersEl = document.querySelector("#orders");
+    const flash = sessionStorage.getItem("flash");
+    if (flash) {
+      sessionStorage.removeItem("flash");
+      showMessage(message, flash, false);
+    }
+
+    function renderOrder(order) {
+      const card = el("article", "card");
+      const when = new Date(order.createdAt).toLocaleString();
+      const status = el("span", `badge ${order.status.toLowerCase()}`, order.status);
+      const meta = el("p", "muted", when);
+      meta.prepend(status, document.createTextNode(" "));
+      card.append(
+        el("h2", null, `Order ${order.id}`),
+        meta,
+        el("p", "price", money(order.totalAmount))
+      );
+      const items = el("ul");
+      for (const item of order.items) {
+        items.append(el("li", null, `${item.productName} × ${item.quantity} at ${money(item.unitPrice)}`));
+      }
+      card.append(items);
+      return card;
+    }
+
+    async function load() {
+      if (!currentUser()) {
+        ordersEl.append(el("p", null, "Log in to view your orders."));
+        return;
+      }
+      try {
+        const orders = await api("/api/orders");
+        if (orders.length === 0) {
+          ordersEl.append(el("p", "muted", "You have no orders yet."));
+          return;
+        }
+        ordersEl.append(...orders.map(renderOrder));
+      } catch (error) {
+        showMessage(message, error.message, true);
+      }
+    }
+
+    load();
+  </script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+@online_shopping.http
+
+@baseUrl = http://localhost:5002
+
+### Register a customer
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "email": "customer@shop.local",
+  "userName": "customer",
+  "password": "Customer123!"
+}
+
+### Login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@shop.local",
+  "password": "Admin123!"
+}
+
+### Browse categories
+GET {{baseUrl}}/api/categories
+
+### Browse products
+GET {{baseUrl}}/api/products
